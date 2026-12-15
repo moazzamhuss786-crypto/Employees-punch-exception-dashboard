@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-900 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Time & Punch Exception Analytics Dashboard</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- SheetJS (XLSX/CSV Parser & Exporter) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: { brand: { 500: '#6366f1', 600: '#4f46e5', 700: '#4338ca' } }
+                }
+            }
+        }
+    </script>
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.72);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+        }
+    </style>
+</head>
+<body class="h-full font-sans antialiased bg-slate-900 text-slate-100 flex flex-col selection:bg-indigo-400/40 selection:text-white">
+
+    <header class="bg-slate-800/90 border-b border-slate-700/80 sticky top-0 z-50 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="p-2.5 bg-indigo-500/15 text-indigo-300 rounded-xl border border-indigo-400/25 shadow-inner">
+                    <i data-lucide="clock" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                        Time & Punch Exception Analytics Dashboard
+                        <span class="text-[10px] uppercase font-semibold bg-indigo-500/15 text-indigo-300 px-2 py-0.5 rounded border border-indigo-400/25">Executive Suite</span>
+                    </h1>
+                    <p id="reportRangeSubtitle" class="text-xs text-slate-300 hidden sm:block">Workforce Punch Audit & Exception Explorer (Unlimited Rows & Columns)</p>
+                </div>
+            </div>
+
+            <div class="flex items-center space-x-2 sm:space-x-3">
+                <div id="fileInfoBadge" class="hidden sm:flex items-center text-xs bg-slate-800/90 text-slate-200 px-3 py-1.5 rounded-lg border border-slate-600/80">
+                    <i data-lucide="file-spreadsheet" class="w-4 h-4 mr-1.5 text-indigo-300"></i>
+                    <span id="loadedFileName" class="truncate max-w-[220px]">Dataset Loaded</span>
+                </div>
+                <label class="cursor-pointer bg-indigo-500/85 hover:bg-indigo-500 text-white font-medium text-xs sm:text-sm px-3.5 py-2 rounded-xl transition shadow-sm border border-indigo-400/30 flex items-center gap-1.5">
+                    <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Upload Excel/CSV</span>
+                    <span class="sm:hidden">Upload</span>
+                    <input type="file" id="fileInput" accept=".xlsx, .xls, .csv" class="hidden">
+                </label>
+                <button id="resetDataBtn" class="bg-slate-800/85 hover:bg-slate-700 text-slate-200 p-2 rounded-xl text-xs border border-slate-600/80 transition" title="Reset Data">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Interactive Slicers -->
+        <section class="glass-card rounded-2xl p-4 shadow-xl space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-slate-700/70">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="sliders" class="w-4 h-4 text-indigo-300"></i>
+                    <h2 class="text-sm font-semibold text-slate-100">Interactive Slicers & Timeline Slicer</h2>
+                </div>
+                <button id="clearFiltersBtn" class="text-xs text-slate-300 hover:text-indigo-300 flex items-center transition self-start md:self-auto">
+                    <i data-lucide="x-circle" class="w-3.5 h-3.5 mr-1"></i> Clear All Filters
+                </button>
+            </div>
+
+            <!-- PAY PERIOD TIMELINE SLICER -->
+            <div>
+                <div class="flex items-center justify-between mb-2">
+                    <label class="block text-[11px] font-bold tracking-wider text-slate-300 uppercase">Pay Period Timeline Slicer (Period 01, 02, 03...)</label>
+                    <span id="detectedPeriodsBadge" class="text-[11px] text-indigo-300 font-medium"></span>
+                </div>
+                <div id="payPeriodSlicersContainer" class="flex flex-wrap gap-2">
+                    <button class="pay-period-slicer-btn px-4 py-2 text-xs font-semibold rounded-xl bg-indigo-500/85 text-white border border-indigo-400/40 shadow-sm transition" data-period="ALL">
+                        All Pay Periods
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dropdown Filters -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2">
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Department / Store</label>
+                    <select id="deptFilter" class="w-full bg-slate-800/85 border border-slate-600/80 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-400">
+                        <option value="ALL">All Departments / Stores</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Employee Status</label>
+                    <select id="statusFilter" class="w-full bg-slate-800/85 border border-slate-600/80 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-400">
+                        <option value="ALL">All Statuses</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Exception Types</label>
+                    <select id="categoryFilter" class="w-full bg-slate-800/85 border border-slate-600/80 rounded-xl px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-400">
+                        <option value="ALL">All Exception Types</option>
+                        <option value="Corrected Missed Punches">Corrected Missed Punches</option>
+                        <option value="Existing Punch Corrected">Existing Punch Corrected</option>
+                        <option value="Open Missed Punches">Open Missed Punches</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-300 mb-1">Search Employee</label>
+                    <div class="relative">
+                        <input type="text" id="searchInput" placeholder="Search EE Name or Code..." class="w-full bg-slate-800/85 border border-slate-600/80 rounded-xl pl-8 pr-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-indigo-400">
+                        <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5"></i>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- KPI Cards -->
+        <section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+            <div class="glass-card rounded-2xl p-3.5 flex flex-col justify-between">
+                <span class="text-[10px] font-bold uppercase text-slate-300">Total Exceptions</span>
+                <div class="text-2xl font-extrabold text-white" id="kpiTotalExceptions">0</div>
+            </div>
+            <div class="glass-card rounded-2xl p-3.5 border-emerald-400/25 flex flex-col justify-between">
+                <span class="text-[10px] font-bold uppercase text-emerald-300">Corrected Missed</span>
+                <div class="text-2xl font-extrabold text-emerald-300" id="kpiCorrectedMissed">0</div>
+            </div>
+            <div class="glass-card rounded-2xl p-3.5 border-amber-400/25 flex flex-col justify-between">
+                <span class="text-[10px] font-bold uppercase text-amber-300">Existing Corrected</span>
+                <div class="text-2xl font-extrabold text-amber-300" id="kpiExistingCorrected">0</div>
+            </div>
+            <div class="glass-card rounded-2xl p-3.5 border-rose-400/25 flex flex-col justify-between">
+                <span class="text-[10px] font-bold uppercase text-rose-300">Open Missed</span>
+                <div class="text-2xl font-extrabold text-rose-300" id="kpiOpenMissed">0</div>
+            </div>
+            <div class="glass-card rounded-2xl p-3.5 border-indigo-400/25 col-span-2 lg:col-span-1 flex flex-col justify-between">
+                <span class="text-[10px] font-bold uppercase text-indigo-200">Active EE Count</span>
+                <div class="text-2xl font-extrabold text-indigo-200" id="kpiActiveCount">0</div>
+            </div>
+        </section>
+
+        <!-- Visual Charts Section -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Visual 1: Category Distribution Doughnut -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-xs font-bold uppercase text-slate-100 tracking-wider flex items-center gap-2">
+                        <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-300"></i> Category Distribution
+                    </h3>
+                    <span class="text-[10px] text-slate-400">Types Split</span>
+                </div>
+                <div class="relative flex-1 min-h-[300px] flex items-center justify-center">
+                    <canvas id="categoryPieChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Visual 2: Pay Period Trend Stacked Bar -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-xs font-bold uppercase text-slate-100 tracking-wider flex items-center gap-2">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4 text-amber-300"></i> Pay Period Trend
+                    </h3>
+                    <span class="text-[10px] text-slate-400">Period Breakdown</span>
+                </div>
+                <div class="relative flex-1 min-h-[300px] flex items-center justify-center">
+                    <canvas id="payPeriodBarChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Visual 3: TOP 10 DEPTS / STORES Horizontal Bar -->
+            <div class="glass-card rounded-2xl p-4 flex flex-col justify-between shadow-lg">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-xs font-bold uppercase text-slate-100 tracking-wider flex items-center gap-2">
+                        <i data-lucide="building-2" class="w-4 h-4 text-emerald-300"></i> Top 10 Stores by Exceptions
+                    </h3>
+                    <span class="text-[10px] text-slate-400">Highest Volume</span>
+                </div>
+                <div class="relative flex-1 min-h-[300px] flex items-center justify-center">
+                    <canvas id="deptHorizontalChart"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <!-- Employee Leaderboard Table -->
+        <section class="glass-card rounded-2xl shadow-xl overflow-hidden">
+            <div class="p-4 border-b border-slate-700/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-white flex items-center gap-2">
+                        <i data-lucide="award" class="w-5 h-5 text-indigo-300"></i>
+                        Employee Exception Leaderboard & Complete Export
+                    </h2>
+                    <p class="text-xs text-slate-300">Shows Period 01, 02, 03 columns + Exception Breakdown + Complete Raw Details sheet in Excel download</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <button id="exportExcelBtn" class="bg-emerald-600/85 hover:bg-emerald-500 text-white text-xs font-semibold px-3.5 py-2 rounded-xl border border-emerald-400/40 flex items-center gap-1.5 transition shadow-sm">
+                        <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Download Complete Excel (.xlsx)
+                    </button>
+                    <button id="exportCsvBtn" class="bg-slate-800/85 hover:bg-slate-700 text-slate-200 text-xs px-3 py-2 rounded-xl border border-slate-600/80 flex items-center gap-1.5 transition">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+                    </button>
+                    <select id="pageSizeSelect" class="bg-slate-800/85 border border-slate-600/80 rounded-xl px-2.5 py-2 text-xs text-slate-200">
+                        <option value="ALL" selected>All Rows (Unlimited)</option>
+                        <option value="25">25 / page</option>
+                        <option value="50">50 / page</option>
+                        <option value="100">100 / page</option>
+                        <option value="500">500 / page</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto max-h-[700px] overflow-y-auto">
+                <table class="w-full text-left text-xs text-slate-200">
+                    <thead id="tableHeader" class="bg-slate-800 text-slate-300 uppercase text-[10px] tracking-wider border-b border-slate-700/80 sticky top-0 z-10">
+                    </thead>
+                    <tbody id="tableBody" class="divide-y divide-slate-700/50">
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="px-4 py-3 bg-slate-800/75 border-t border-slate-700/80 flex items-center justify-between text-xs text-slate-300">
+                <div id="tableRecordCount">Showing 0 entries</div>
+                <div class="flex space-x-1" id="paginationControls"></div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        let rawData = [];
+        let filteredData = [];
+        let aggregatedLeaderboard = [];
+        let uniquePayPeriods = [];
+        let detectedColumns = [];
+        let uploadedFileNameBase = 'Missed_Punch_Report';
+        let selectedPayPeriod = 'ALL';
+        let currentPage = 1;
+        let pageSize = 'ALL';
+        let sortColumn = 'grandTotal';
+        let sortAsc = false;
+
+        let categoryChartInstance = null;
+        let payPeriodChartInstance = null;
+        let deptChartInstance = null;
+
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            setupEventListeners();
+        });
+
+        function setupEventListeners() {
+            document.getElementById('deptFilter').addEventListener('change', applyFilters);
+            document.getElementById('statusFilter').addEventListener('change', applyFilters);
+            document.getElementById('categoryFilter').addEventListener('change', applyFilters);
+            document.getElementById('searchInput').addEventListener('input', applyFilters);
+
+            document.getElementById('clearFiltersBtn').addEventListener('click', () => {
+                document.getElementById('deptFilter').value = 'ALL';
+                document.getElementById('statusFilter').value = 'ALL';
+                document.getElementById('categoryFilter').value = 'ALL';
+                document.getElementById('searchInput').value = '';
+                selectedPayPeriod = 'ALL';
+                renderPayPeriodSlicers();
+                applyFilters();
+            });
+
+            document.getElementById('resetDataBtn').addEventListener('click', () => {
+                rawData = [];
+                filteredData = [];
+                aggregatedLeaderboard = [];
+                uniquePayPeriods = [];
+                detectedColumns = [];
+                selectedPayPeriod = 'ALL';
+                document.getElementById('fileInfoBadge').classList.add('hidden');
+                document.getElementById('detectedPeriodsBadge').textContent = '';
+                document.getElementById('reportRangeSubtitle').textContent = 'Workforce Punch Audit & Exception Explorer (Unlimited Rows & Columns)';
+                document.getElementById('fileInput').value = '';
+                renderPayPeriodSlicers();
+                populateDropdowns();
+                applyFilters();
+            });
+
+            document.getElementById('pageSizeSelect').addEventListener('change', (e) => {
+                pageSize = e.target.value === 'ALL' ? 'ALL' : parseInt(e.target.value, 10);
+                currentPage = 1;
+                renderTable();
+            });
+
+            document.getElementById('exportCsvBtn').addEventListener('click', exportToCSV);
+            document.getElementById('exportExcelBtn').addEventListener('click', exportToExcel);
+            document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+        }
+
+        function populateDropdowns() {
+            const depts = [...new Set(rawData.map(d => d.deptDesc))].filter(Boolean).sort();
+            const statuses = [...new Set(rawData.map(d => d.eeStatus))].filter(Boolean).sort();
+            const categories = [...new Set(rawData.map(d => d.typeCategory))].filter(Boolean).sort();
+
+            const deptSelect = document.getElementById('deptFilter');
+            deptSelect.innerHTML = '<option value="ALL">All Departments / Stores</option>';
+            depts.forEach(d => deptSelect.innerHTML += `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`);
+
+            const statusSelect = document.getElementById('statusFilter');
+            statusSelect.innerHTML = '<option value="ALL">All Statuses</option>';
+            statuses.forEach(s => statusSelect.innerHTML += `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`);
+
+            const catSelect = document.getElementById('categoryFilter');
+            catSelect.innerHTML = '<option value="ALL">All Exception Types</option>';
+            const defaultCats = ['Corrected Missed Punches', 'Existing Punch Corrected', 'Open Missed Punches'];
+            const allCats = [...new Set([...defaultCats, ...categories])];
+            allCats.forEach(c => catSelect.innerHTML += `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`);
+        }
+
+        function renderPayPeriodSlicers() {
+            const container = document.getElementById('payPeriodSlicersContainer');
+            container.innerHTML = '';
+
+            const allBtn = document.createElement('button');
+            const isAllActive = selectedPayPeriod === 'ALL';
+            allBtn.className = `pay-period-slicer-btn px-4 py-2 text-xs font-semibold rounded-xl transition border shadow-sm ${
+                isAllActive 
+                ? 'bg-indigo-500/85 text-white border-indigo-400/40' 
+                : 'bg-slate-800/70 text-slate-200 border-slate-600/70 hover:bg-slate-700/80'
+            }`;
+            allBtn.textContent = `All Pay Periods (${uniquePayPeriods.length})`;
+            allBtn.onclick = () => {
+                selectedPayPeriod = 'ALL';
+                renderPayPeriodSlicers();
+                applyFilters();
+            };
+            container.appendChild(allBtn);
+
+            uniquePayPeriods.forEach(pp => {
+                const countInPeriod = rawData.filter(r => r.payPeriod === pp).length;
+                const btn = document.createElement('button');
+                const isActive = selectedPayPeriod === pp;
+                btn.className = `pay-period-slicer-btn px-4 py-2 text-xs font-semibold rounded-xl transition border shadow-sm flex items-center gap-2 ${
+                    isActive 
+                    ? 'bg-indigo-500/85 text-white border-indigo-400/40' 
+                    : 'bg-slate-800/70 text-slate-200 border-slate-600/70 hover:bg-slate-700/80'
+                }`;
+                btn.innerHTML = `<span>${escapeHtml(pp)}</span><span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-900/50 text-indigo-200">${countInPeriod.toLocaleString()}</span>`;
+                btn.onclick = () => {
+                    selectedPayPeriod = pp;
+                    renderPayPeriodSlicers();
+                    applyFilters();
+                };
+                container.appendChild(btn);
+            });
+        }
+
+        function handleFileUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            uploadedFileNameBase = file.name.replace(/\.[^/.]+$/, "");
+            document.getElementById('loadedFileName').textContent = `${file.name} (Loading...)`;
+            document.getElementById('fileInfoBadge').classList.remove('hidden');
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                setTimeout(() => {
+                    try {
+                        const data = new Uint8Array(evt.target.result);
+                        const workbook = XLSX.read(data, { type: 'array', cellDates: true });
+
+                        // Prefer 'Details' sheet if present (contains full row-by-row data across all columns & pay periods)
+                        let targetSheetName = workbook.SheetNames[0];
+                        const detailsSheet = workbook.SheetNames.find(name => name.trim().toLowerCase() === 'details');
+                        if (detailsSheet) {
+                            targetSheetName = detailsSheet;
+                        }
+
+                        const sheet = workbook.Sheets[targetSheetName];
+                        const rawAoA = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+
+                        if (!rawAoA || rawAoA.length === 0) {
+                            alert("Uploaded file empty hai.");
+                            return;
+                        }
+
+                        // Detect if this is a multi-row Pivot Summary sheet (has 'EE Name' and 'Pay Period' banner rows)
+                        const eeHeaderRowIdx = rawAoA.findIndex(r => Array.isArray(r) && r.some(c => String(c).trim().toLowerCase() === 'ee name'));
+                        const hasBannerHeaders = eeHeaderRowIdx > 0 && rawAoA.slice(0, eeHeaderRowIdx).some(r =>
+                            Array.isArray(r) && r.some(c => String(c).trim().toLowerCase() === 'pay period')
+                        );
+
+                        if (hasBannerHeaders) {
+                            rawData = parsePivotSummarySheet(rawAoA, eeHeaderRowIdx);
+                        } else {
+                            // Standard tabular sheet (like 'Details' with unlimited rows & columns)
+                            const json = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+                            rawData = parseStandardTabularData(json);
+                        }
+
+                        if (rawData.length > 0) {
+                            uniquePayPeriods = [...new Set(rawData.map(d => d.payPeriod || 'All Periods'))]
+                                .filter(Boolean)
+                                .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+
+                            document.getElementById('loadedFileName').textContent = `${file.name} (${rawData.length.toLocaleString()} rows | ${targetSheetName})`;
+                            document.getElementById('detectedPeriodsBadge').textContent = `${uniquePayPeriods.length} Pay Periods Detected: ${uniquePayPeriods.join(' | ')}`;
+                            document.getElementById('reportRangeSubtitle').textContent = `Loaded Sheet: "${targetSheetName}" • ${rawData.length.toLocaleString()} Total Records • ${uniquePayPeriods.length} Pay Periods`;
+
+                            selectedPayPeriod = 'ALL';
+                            renderPayPeriodSlicers();
+                            populateDropdowns();
+                            applyFilters();
+                        } else {
+                            alert("Koi valid record nahi mila.");
+                        }
+                    } catch (err) {
+                        console.error(err);
+                        alert("File parse nahi ho saki. Please valid Excel/CSV file upload karein.");
+                    }
+                }, 30);
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Handles multi-level Pivot Summary sheets (e.g., Summary tab with Pay Period & Exception Type subheaders)
+        function parsePivotSummarySheet(aoa, headerRowIdx) {
+            const headers = aoa[headerRowIdx].map(h => String(h || '').trim());
+            const periodRow = headerRowIdx >= 1 ? aoa[headerRowIdx - 1].map(c => String(c || '').trim()) : [];
+
+            const colPayPeriod = [];
+            let currentPP = '';
+            for (let c = 0; c < headers.length; c++) {
+                if (periodRow[c] && periodRow[c].toLowerCase() !== 'grand total') {
+                    currentPP = periodRow[c];
+                } else if (periodRow[c] && periodRow[c].toLowerCase() === 'grand total') {
+                    currentPP = 'GRAND_TOTAL';
+                }
+                colPayPeriod[c] = currentPP;
+            }
+
+            const eeIdx = headers.findIndex(h => h.toLowerCase() === 'ee name');
+            const hireIdx = headers.findIndex(h => h.toLowerCase().includes('hire'));
+            const deptIdx = headers.findIndex(h => h.toLowerCase().includes('department') || h.toLowerCase().includes('dept') || h.toLowerCase().includes('store'));
+            const statusIdx = headers.findIndex(h => h.toLowerCase().includes('status'));
+
+            const metricCols = [];
+            for (let c = 0; c < headers.length; c++) {
+                if ([eeIdx, hireIdx, deptIdx, statusIdx].includes(c)) continue;
+                const h = headers[c];
+                const pp = colPayPeriod[c];
+                if (!h || pp === 'GRAND_TOTAL' || h.toLowerCase() === 'grand total') continue;
+                metricCols.push({ colIdx: c, payPeriod: pp || 'All Periods', typeCategory: h });
+            }
+
+            detectedColumns = ['Pay Period', 'EE Name', 'Hire_Date', 'Department Desc', 'Employee_Status', 'Types'];
+            const expandedRows = [];
+
+            for (let r = headerRowIdx + 1; r < aoa.length; r++) {
+                const row = aoa[r];
+                if (!row || row.length === 0) continue;
+                const eeName = String(row[eeIdx] || '').trim();
+                if (!eeName || eeName.toLowerCase() === 'grand total') continue;
+
+                const hireDate = hireIdx >= 0 ? formatExcelDate(row[hireIdx]) : 'N/A';
+                const deptDesc = deptIdx >= 0 ? String(row[deptIdx] || 'General Operations').trim() : 'General Operations';
+                const eeStatus = statusIdx >= 0 ? String(row[statusIdx] || 'Active').trim() : 'Active';
+
+                metricCols.forEach(mc => {
+                    const count = parseInt(row[mc.colIdx], 10) || 0;
+                    for (let k = 0; k < count; k++) {
+                        expandedRows.push({
+                            payPeriod: mc.payPeriod,
+                            eeName,
+                            eeCode: '',
+                            hireDate,
+                            eeStatus,
+                            typeCategory: mc.typeCategory,
+                            deptDesc,
+                            rawRow: {
+                                'Pay Period': mc.payPeriod,
+                                'EE Name': eeName,
+                                'Hire_Date': hireDate,
+                                'Department Desc': deptDesc,
+                                'Employee_Status': eeStatus,
+                                'Types': mc.typeCategory
+                            }
+                        });
+                    }
+                });
+            }
+            return expandedRows;
+        }
+
+        function formatExcelDate(val) {
+            if (!val && val !== 0) return 'N/A';
+
+            if (val instanceof Date) {
+                return formatDateToMMDDYYYY(val);
+            }
+
+            if (typeof val === 'number' || (!isNaN(val) && !isNaN(parseFloat(val)))) {
+                const num = parseFloat(val);
+                if (num > 20000 && num < 60000) {
+                    const utc_days = Math.floor(num - 25569);
+                    const utc_value = utc_days * 86400;
+                    const date_info = new Date(utc_value * 1000);
+                    return formatDateToMMDDYYYY(date_info);
+                }
+            }
+
+            const str = String(val).trim();
+            if (/^\d{4}-\d{2}-\d{2}/.test(str)) {
+                const parts = str.split('T')[0].split(' ')[0].split('-');
+                if (parts.length === 3) {
+                    return `${parts[1]}/${parts[2]}/${parts[0]}`;
+                }
+            }
+
+            const parsedDate = new Date(str);
+            if (!isNaN(parsedDate.getTime())) {
+                return formatDateToMMDDYYYY(parsedDate);
+            }
+
+            return str;
+        }
+
+        function formatDateToMMDDYYYY(d) {
+            const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+            const day = String(d.getUTCDate()).padStart(2, '0');
+            const year = d.getUTCFullYear();
+            return `${month}/${day}/${year}`;
+        }
+
+        function formatCellForExport(val) {
+            if (val instanceof Date) {
+                const month = String(val.getUTCMonth() + 1).padStart(2, '0');
+                const day = String(val.getUTCDate()).padStart(2, '0');
+                const year = val.getUTCFullYear();
+                const hrs = val.getUTCHours();
+                const mins = val.getUTCMinutes();
+                const secs = val.getUTCSeconds();
+                if (hrs === 0 && mins === 0 && secs === 0) {
+                    return `${month}/${day}/${year}`;
+                }
+                return `${month}/${day}/${year} ${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+            }
+            if (val === null || val === undefined) return '';
+            return String(val).trim();
+        }
+
+        function parseStandardTabularData(json) {
+            const colSet = new Set();
+            for (let i = 0; i < json.length; i++) {
+                const row = json[i];
+                if (!row) continue;
+                const keys = Object.keys(row);
+                for (let j = 0; j < keys.length; j++) {
+                    const cleanKey = String(keys[j] || '').trim();
+                    if (cleanKey && !cleanKey.startsWith('__EMPTY')) {
+                        colSet.add(cleanKey);
+                    }
+                }
+            }
+            detectedColumns = Array.from(colSet);
+
+            if (json.length === 0) return [];
+            const sampleKeys = detectedColumns;
+            const resolveKey = (candidates) => sampleKeys.find(rk => candidates.some(pk => pk.toLowerCase() === rk.toLowerCase())) || null;
+
+            const kName = resolveKey(['EE Name', 'Employee Names', 'Employee Name', 'Name']);
+            const kCode = resolveKey(['EE Code', 'Employee Code', 'EE_Code', 'Code']);
+            const kHire = resolveKey(['Hire_Date', 'Hire Date', 'HireDate']);
+            const kStatus = resolveKey(['Employee_Status', 'Employee Status', 'Status']);
+            const kType = resolveKey(['Types', 'Type', 'Category', 'Exception Type']);
+            const kDept = resolveKey(['Department Desc', 'Department Description', 'Department', 'Dept', 'Store']);
+            const kPeriod = resolveKey(['Pay Period', 'PayPeriod', 'Pay_Period', 'Period']);
+
+            return json.map((row, idx) => {
+                const eeName = (kName && row[kName]) ? String(row[kName]).trim() : `Employee ${idx + 1}`;
+                const eeCode = (kCode && row[kCode]) ? String(row[kCode]).trim() : '';
+                const hireDate = kHire ? formatExcelDate(row[kHire]) : 'N/A';
+                const eeStatus = (kStatus && row[kStatus]) ? String(row[kStatus]).trim() : 'Active';
+                const typeCategory = (kType && row[kType]) ? String(row[kType]).trim() : 'Corrected Missed Punches';
+                const deptDesc = (kDept && row[kDept]) ? String(row[kDept]).trim() : 'General Operations';
+                const payPeriod = (kPeriod && row[kPeriod]) ? String(row[kPeriod]).trim() : 'All Periods';
+
+                const rawRow = {};
+                for (let c = 0; c < detectedColumns.length; c++) {
+                    const colName = detectedColumns[c];
+                    rawRow[colName] = formatCellForExport(row[colName]);
+                }
+
+                return {
+                    payPeriod,
+                    eeName,
+                    eeCode,
+                    hireDate,
+                    eeStatus,
+                    typeCategory,
+                    deptDesc,
+                    rawRow
+                };
+            });
+        }
+
+        function applyFilters() {
+            const deptVal = document.getElementById('deptFilter').value;
+            const statusVal = document.getElementById('statusFilter').value;
+            const categoryVal = document.getElementById('categoryFilter').value;
+            const searchVal = document.getElementById('searchInput').value.toLowerCase().trim();
+
+            filteredData = rawData.filter(item => {
+                if (selectedPayPeriod !== 'ALL' && item.payPeriod !== selectedPayPeriod) return false;
+                if (deptVal !== 'ALL' && item.deptDesc !== deptVal) return false;
+                if (statusVal !== 'ALL' && item.eeStatus !== statusVal) return false;
+                if (categoryVal !== 'ALL' && item.typeCategory !== categoryVal) return false;
+                if (searchVal !== '' && !item.eeName.toLowerCase().includes(searchVal) && !item.eeCode.toLowerCase().includes(searchVal)) return false;
+                return true;
+            });
+
+            currentPage = 1;
+            updateKPIs();
+            renderCharts();
+            aggregateLeaderboardData();
+        }
+
+        function updateKPIs() {
+            let cmp = 0, epc = 0, omp = 0;
+            const activeMap = new Set();
+
+            filteredData.forEach(d => {
+                if (d.typeCategory === 'Corrected Missed Punches') cmp++;
+                else if (d.typeCategory === 'Existing Punch Corrected') epc++;
+                else if (d.typeCategory === 'Open Missed Punches') omp++;
+
+                if (d.eeStatus.toLowerCase().includes('active')) activeMap.add(d.eeName);
+            });
+
+            document.getElementById('kpiTotalExceptions').textContent = filteredData.length.toLocaleString();
+            document.getElementById('kpiCorrectedMissed').textContent = cmp.toLocaleString();
+            document.getElementById('kpiExistingCorrected').textContent = epc.toLocaleString();
+            document.getElementById('kpiOpenMissed').textContent = omp.toLocaleString();
+            document.getElementById('kpiActiveCount').textContent = activeMap.size.toLocaleString();
+        }
+
+        function renderCharts() {
+            let cmp = 0, epc = 0, omp = 0;
+            filteredData.forEach(d => {
+                if (d.typeCategory === 'Corrected Missed Punches') cmp++;
+                else if (d.typeCategory === 'Existing Punch Corrected') epc++;
+                else if (d.typeCategory === 'Open Missed Punches') omp++;
+            });
+
+            const catCtx = document.getElementById('categoryPieChart').getContext('2d');
+            if (categoryChartInstance) categoryChartInstance.destroy();
+
+            categoryChartInstance = new Chart(catCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Corrected Missed', 'Existing Corrected', 'Open Missed'],
+                    datasets: [{
+                        data: [cmp, epc, omp],
+                        backgroundColor: ['#34d399', '#fbbf24', '#fb7185'],
+                        borderColor: '#1e293b',
+                        borderWidth: 2,
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { position: 'bottom', labels: { color: '#cbd5e1', font: { size: 10, family: 'Inter' } } } 
+                    },
+                    cutout: '68%'
+                }
+            });
+
+            const activePeriods = selectedPayPeriod === 'ALL' ? uniquePayPeriods : [selectedPayPeriod];
+            const ppDataMap = {};
+            activePeriods.forEach(pp => ppDataMap[pp] = { cmp: 0, epc: 0, omp: 0 });
+
+            filteredData.forEach(d => {
+                if (ppDataMap[d.payPeriod]) {
+                    if (d.typeCategory === 'Corrected Missed Punches') ppDataMap[d.payPeriod].cmp++;
+                    else if (d.typeCategory === 'Existing Punch Corrected') ppDataMap[d.payPeriod].epc++;
+                    else if (d.typeCategory === 'Open Missed Punches') ppDataMap[d.payPeriod].omp++;
+                }
+            });
+
+            const ppCtx = document.getElementById('payPeriodBarChart').getContext('2d');
+            if (payPeriodChartInstance) payPeriodChartInstance.destroy();
+
+            payPeriodChartInstance = new Chart(ppCtx, {
+                type: 'bar',
+                data: {
+                    labels: activePeriods,
+                    datasets: [
+                        { label: 'Corrected Missed', data: activePeriods.map(p => ppDataMap[p].cmp), backgroundColor: '#34d399', borderRadius: 4 },
+                        { label: 'Existing Corrected', data: activePeriods.map(p => ppDataMap[p].epc), backgroundColor: '#fbbf24', borderRadius: 4 },
+                        { label: 'Open Missed', data: activePeriods.map(p => ppDataMap[p].omp), backgroundColor: '#fb7185', borderRadius: 4 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        x: { stacked: true, ticks: { color: '#cbd5e1', font: { size: 9, family: 'Inter' } }, grid: { display: false } },
+                        y: { stacked: true, ticks: { color: '#cbd5e1', font: { size: 9, family: 'Inter' } }, grid: { color: 'rgba(148, 163, 184, 0.14)' } }
+                    },
+                    plugins: { 
+                        legend: { position: 'bottom', labels: { color: '#cbd5e1', font: { size: 10, family: 'Inter' } } } 
+                    }
+                }
+            });
+
+            const deptMap = {};
+            filteredData.forEach(d => {
+                deptMap[d.deptDesc] = (deptMap[d.deptDesc] || 0) + 1;
+            });
+
+            const sortedDepts = Object.keys(deptMap)
+                .map(k => ({ dept: k, total: deptMap[k] }))
+                .sort((a, b) => b.total - a.total)
+                .slice(0, 10);
+
+            const deptCtx = document.getElementById('deptHorizontalChart').getContext('2d');
+            if (deptChartInstance) deptChartInstance.destroy();
+
+            const barGradient = deptCtx.createLinearGradient(0, 0, 400, 0);
+            barGradient.addColorStop(0, '#818cf8');
+            barGradient.addColorStop(1, '#a5b4fc');
+
+            deptChartInstance = new Chart(deptCtx, {
+                type: 'bar',
+                data: {
+                    labels: sortedDepts.map(d => d.dept),
+                    datasets: [{
+                        label: 'Exceptions Volume',
+                        data: sortedDepts.map(d => d.total),
+                        backgroundColor: barGradient,
+                        hoverBackgroundColor: '#c7d2fe',
+                        borderRadius: 8,
+                        borderSkipped: false,
+                        barThickness: 14
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    layout: {
+                        padding: { right: 25, left: 5, top: 5, bottom: 5 }
+                    },
+                    plugins: { 
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            titleColor: '#f8fafc',
+                            bodyColor: '#e0e7ff',
+                            borderColor: '#64748b',
+                            borderWidth: 1,
+                            padding: 10,
+                            displayColors: false,
+                            callbacks: {
+                                label: function(context) {
+                                    return ` Total Exceptions: ${context.raw}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { 
+                            ticks: { color: '#94a3b8', font: { size: 10, family: 'Inter' } }, 
+                            grid: { color: 'rgba(148, 163, 184, 0.14)' } 
+                        },
+                        y: { 
+                            ticks: { color: '#e2e8f0', font: { size: 10, weight: '500', family: 'Inter' } }, 
+                            grid: { display: false } 
+                        }
+                    }
+                }
+            });
+        }
+
+        function aggregateLeaderboardData() {
+            const map = {};
+            const displayPeriods = selectedPayPeriod === 'ALL' ? uniquePayPeriods : [selectedPayPeriod];
+
+            filteredData.forEach(d => {
+                // Group by Employee Name + Department so multi-store employees keep accurate store breakdown
+                const groupKey = `${d.eeName}|||${d.deptDesc}`;
+                if (!map[groupKey]) {
+                    map[groupKey] = {
+                        eeName: d.eeName,
+                        eeCode: d.eeCode || (d.rawRow && d.rawRow['EE Code']) || '',
+                        positionTitle: (d.rawRow && d.rawRow['Position_Title']) || '',
+                        deptDesc: d.deptDesc,
+                        areaDesc: (d.rawRow && d.rawRow['Area Desc']) || '',
+                        regionDesc: (d.rawRow && d.rawRow['Region Desc']) || '',
+                        marketDesc: (d.rawRow && d.rawRow['Market Desc']) || '',
+                        eeStatus: d.eeStatus,
+                        hireDate: d.hireDate,
+                        periods: {},
+                        cmp: 0,
+                        epc: 0,
+                        omp: 0,
+                        grandTotal: 0
+                    };
+                    displayPeriods.forEach(pp => map[groupKey].periods[pp] = 0);
+                }
+
+                if (map[groupKey].periods[d.payPeriod] !== undefined) {
+                    map[groupKey].periods[d.payPeriod] += 1;
+                }
+                if (d.typeCategory === 'Corrected Missed Punches') map[groupKey].cmp += 1;
+                else if (d.typeCategory === 'Existing Punch Corrected') map[groupKey].epc += 1;
+                else if (d.typeCategory === 'Open Missed Punches') map[groupKey].omp += 1;
+
+                map[groupKey].grandTotal += 1;
+            });
+
+            aggregatedLeaderboard = Object.values(map);
+            sortLeaderboard();
+        }
+
+        function sortLeaderboard() {
+            aggregatedLeaderboard.sort((a, b) => {
+                let valA = sortColumn === 'grandTotal' ? a.grandTotal : (a.periods[sortColumn] !== undefined ? a.periods[sortColumn] : a[sortColumn]);
+                let valB = sortColumn === 'grandTotal' ? b.grandTotal : (b.periods[sortColumn] !== undefined ? b.periods[sortColumn] : b[sortColumn]);
+
+                if (typeof valA === 'string' && typeof valB === 'string') {
+                    return sortAsc ? valA.localeCompare(valB, undefined, { numeric: true }) : valB.localeCompare(valA, undefined, { numeric: true });
+                }
+                return sortAsc ? (Number(valA) || 0) - (Number(valB) || 0) : (Number(valB) || 0) - (Number(valA) || 0);
+            });
+
+            renderTable();
+        }
+
+        function sortTable(col) {
+            if (sortColumn === col) sortAsc = !sortAsc;
+            else { sortColumn = col; sortAsc = false; }
+            sortLeaderboard();
+        }
+
+        function renderTable() {
+            const thead = document.getElementById('tableHeader');
+            const tbody = document.getElementById('tableBody');
+            const displayPeriods = selectedPayPeriod === 'ALL' ? uniquePayPeriods : [selectedPayPeriod];
+
+            let headerHTML = `
+                <tr>
+                    <th class="px-4 py-3 whitespace-nowrap cursor-pointer hover:text-white" onclick="sortTable('eeName')">Employee Name</th>
+                    <th class="px-3 py-3 whitespace-nowrap cursor-pointer hover:text-white" onclick="sortTable('eeCode')">EE Code</th>
+                    <th class="px-4 py-3 whitespace-nowrap cursor-pointer hover:text-white" onclick="sortTable('deptDesc')">Department / Store</th>
+                    <th class="px-3 py-3 whitespace-nowrap cursor-pointer hover:text-white" onclick="sortTable('eeStatus')">Status</th>
+                    <th class="px-3 py-3 whitespace-nowrap cursor-pointer hover:text-white" onclick="sortTable('hireDate')">Hire Date</th>
+            `;
+
+            displayPeriods.forEach(pp => {
+                headerHTML += `<th class="px-3 py-3 whitespace-nowrap text-indigo-300 font-semibold cursor-pointer hover:text-white bg-indigo-950/30" onclick="sortTable('${escapeHtml(pp)}')">${escapeHtml(pp)}</th>`;
+            });
+
+            headerHTML += `
+                <th class="px-3 py-3 whitespace-nowrap text-emerald-300 font-semibold cursor-pointer hover:text-white" onclick="sortTable('cmp')">Corrected Missed</th>
+                <th class="px-3 py-3 whitespace-nowrap text-amber-300 font-semibold cursor-pointer hover:text-white" onclick="sortTable('epc')">Existing Corrected</th>
+                <th class="px-3 py-3 whitespace-nowrap text-rose-300 font-semibold cursor-pointer hover:text-white" onclick="sortTable('omp')">Open Missed</th>
+                <th class="px-4 py-3 whitespace-nowrap text-right font-bold text-white cursor-pointer hover:text-indigo-300 bg-indigo-900/40" onclick="sortTable('grandTotal')">
+                    Grand Total
+                </th>
+            </tr>`;
+            thead.innerHTML = headerHTML;
+
+            const totalRows = aggregatedLeaderboard.length;
+            const effectiveSize = pageSize === 'ALL' ? (totalRows || 1) : pageSize;
+            const startIdx = pageSize === 'ALL' ? 0 : (currentPage - 1) * effectiveSize;
+            const pageData = pageSize === 'ALL' ? aggregatedLeaderboard : aggregatedLeaderboard.slice(startIdx, startIdx + effectiveSize);
+            const totalColSpan = 9 + displayPeriods.length;
+
+            if (pageData.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${totalColSpan}" class="text-center py-6 text-slate-400">Koi data nahi mila. Excel/CSV file upload karein.</td></tr>`;
+            } else {
+                const rowsArray = new Array(pageData.length);
+                for (let idx = 0; idx < pageData.length; idx++) {
+                    const row = pageData[idx];
+                    let statusBadge = 'bg-slate-700/70 text-slate-200 border-slate-600/70';
+                    const s = (row.eeStatus || '').toLowerCase();
+                    if (s.includes('active')) statusBadge = 'bg-emerald-900/45 text-emerald-300 border-emerald-600/40';
+
+                    let rowHTML = `
+                        <tr class="hover:bg-slate-700/35 transition border-b border-slate-700/40">
+                            <td class="px-4 py-2.5 whitespace-nowrap font-medium text-white">${escapeHtml(row.eeName)}</td>
+                            <td class="px-3 py-2.5 whitespace-nowrap text-slate-300 font-mono">${escapeHtml(row.eeCode)}</td>
+                            <td class="px-4 py-2.5 whitespace-nowrap text-slate-300">${escapeHtml(row.deptDesc)}</td>
+                            <td class="px-3 py-2.5 whitespace-nowrap">
+                                <span class="px-2 py-0.5 rounded text-[10px] font-semibold border ${statusBadge}">${escapeHtml(row.eeStatus)}</span>
+                            </td>
+                            <td class="px-3 py-2.5 whitespace-nowrap text-slate-300 font-mono">${escapeHtml(row.hireDate)}</td>
+                    `;
+
+                    for (let p = 0; p < displayPeriods.length; p++) {
+                        const pp = displayPeriods[p];
+                        const val = row.periods[pp] || 0;
+                        rowHTML += `<td class="px-3 py-2.5 whitespace-nowrap font-semibold bg-indigo-950/15 ${val > 0 ? 'text-indigo-300' : 'text-slate-400/70'}">${val}</td>`;
+                    }
+
+                    rowHTML += `
+                        <td class="px-3 py-2.5 whitespace-nowrap text-emerald-300/90">${row.cmp}</td>
+                        <td class="px-3 py-2.5 whitespace-nowrap text-amber-300/90">${row.epc}</td>
+                        <td class="px-3 py-2.5 whitespace-nowrap text-rose-300/90">${row.omp}</td>
+                        <td class="px-4 py-2.5 whitespace-nowrap text-right font-bold text-emerald-300 bg-indigo-900/15">${row.grandTotal}</td>
+                    </tr>`;
+
+                    rowsArray[idx] = rowHTML;
+                }
+                tbody.innerHTML = rowsArray.join('');
+            }
+
+            if (totalRows === 0) {
+                document.getElementById('tableRecordCount').textContent = 'Showing 0 entries';
+            } else if (pageSize === 'ALL') {
+                document.getElementById('tableRecordCount').textContent = `Showing all ${totalRows.toLocaleString()} employee-store rows across ${filteredData.length.toLocaleString()} total records (${uniquePayPeriods.length} Pay Periods)`;
+            } else {
+                document.getElementById('tableRecordCount').textContent = `Showing ${Math.min(startIdx + 1, totalRows)} to ${Math.min(startIdx + effectiveSize, totalRows)} of ${totalRows.toLocaleString()} entries`;
+            }
+            renderPagination(totalRows, effectiveSize);
+            lucide.createIcons();
+        }
+
+        function renderPagination(total, effectiveSize) {
+            const container = document.getElementById('paginationControls');
+            container.innerHTML = '';
+            if (pageSize === 'ALL' || total === 0) return;
+
+            const totalPages = Math.ceil(total / effectiveSize);
+            if (totalPages <= 1) return;
+
+            const prevBtn = document.createElement('button');
+            prevBtn.className = `px-2.5 py-1 rounded-lg border border-slate-600/80 text-xs ${currentPage === 1 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-700 text-slate-200'}`;
+            prevBtn.textContent = 'Prev';
+            prevBtn.disabled = currentPage === 1;
+            prevBtn.onclick = () => { currentPage--; renderTable(); };
+            container.appendChild(prevBtn);
+
+            for (let i = 1; i <= Math.min(totalPages, 5); i++) {
+                const btn = document.createElement('button');
+                btn.className = `px-2.5 py-1 rounded-lg text-xs font-semibold ${currentPage === i ? 'bg-indigo-500/85 text-white' : 'bg-slate-800/80 border border-slate-600/80 text-slate-300 hover:bg-slate-700'}`;
+                btn.textContent = i;
+                btn.onclick = () => { currentPage = i; renderTable(); };
+                container.appendChild(btn);
+            }
+
+            const nextBtn = document.createElement('button');
+            nextBtn.className = `px-2.5 py-1 rounded-lg border border-slate-600/80 text-xs ${currentPage === totalPages ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-700 text-slate-200'}`;
+            nextBtn.textContent = 'Next';
+            nextBtn.disabled = currentPage === totalPages;
+            nextBtn.onclick = () => { currentPage++; renderTable(); };
+            container.appendChild(nextBtn);
+        }
+
+        function exportToExcel() {
+            if (filteredData.length === 0) return alert("Export ke liye koi data nahi hai! Pehle file upload karein.");
+
+            const btn = document.getElementById('exportExcelBtn');
+            const originalHtml = btn.innerHTML;
+            btn.innerHTML = `<span>Generating Complete Excel...</span>`;
+            btn.disabled = true;
+
+            setTimeout(() => {
+                try {
+                    const displayPeriods = selectedPayPeriod === 'ALL' ? uniquePayPeriods : [selectedPayPeriod];
+                    const workbook = XLSX.utils.book_new();
+
+                    // SHEET 1: Summary Leaderboard (with Period 01, 02, 03 columns + Exception Types + Grand Total)
+                    const summaryRows = aggregatedLeaderboard.map(r => {
+                        const obj = {
+                            "Employee Name": r.eeName,
+                            "EE Code": r.eeCode || "",
+                            "Position Title": r.positionTitle || "",
+                            "Department / Store": r.deptDesc,
+                            "Area": r.areaDesc || "",
+                            "Region": r.regionDesc || "",
+                            "Market": r.marketDesc || "",
+                            "Status": r.eeStatus,
+                            "Hire Date (MM/DD/YYYY)": r.hireDate
+                        };
+                        displayPeriods.forEach(p => {
+                            obj[p] = r.periods[p] || 0;
+                        });
+                        obj["Corrected Missed Punches"] = r.cmp;
+                        obj["Existing Punch Corrected"] = r.epc;
+                        obj["Open Missed Punches"] = r.omp;
+                        obj["Grand Total"] = r.grandTotal;
+                        return obj;
+                    });
+                    const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
+                    XLSX.utils.book_append_sheet(workbook, summarySheet, "Summary_Leaderboard");
+
+                    // SHEET 2: Complete Details (All filtered rows & all 34 columns from the report)
+                    const detailRows = filteredData.map(item => {
+                        if (item.rawRow && Object.keys(item.rawRow).length > 0) {
+                            return item.rawRow;
+                        }
+                        return {
+                            "Pay Period": item.payPeriod,
+                            "EE Name": item.eeName,
+                            "EE Code": item.eeCode,
+                            "Hire_Date": item.hireDate,
+                            "Employee_Status": item.eeStatus,
+                            "Types": item.typeCategory,
+                            "Department Desc": item.deptDesc
+                        };
+                    });
+                    const detailsSheet = XLSX.utils.json_to_sheet(detailRows);
+                    XLSX.utils.book_append_sheet(workbook, detailsSheet, "Complete_Details");
+
+                    const safePeriodTag = selectedPayPeriod === 'ALL' ? 'All_Periods' : selectedPayPeriod.replace(/[^a-zA-Z0-9_-]/g, '_');
+                    XLSX.writeFile(workbook, `${uploadedFileNameBase}_${safePeriodTag}_Complete.xlsx`);
+                } catch (err) {
+                    console.error(err);
+                    alert("Excel export mein error aya: " + err.message);
+                } finally {
+                    btn.innerHTML = originalHtml;
+                    btn.disabled = false;
+                    lucide.createIcons();
+                }
+            }, 30);
+        }
+
+        function exportToCSV() {
+            if (filteredData.length === 0) return alert("Export ke liye koi data nahi hai!");
+
+            const cols = detectedColumns.length > 0
+                ? detectedColumns
+                : ["Pay Period", "EE Name", "EE Code", "Hire_Date", "Employee_Status", "Types", "Department Desc"];
+
+            let csv = cols.map(h => `"${String(h).replace(/"/g, '""')}"`).join(",") + "\n";
+
+            filteredData.forEach(item => {
+                const rowCells = cols.map(c => {
+                    if (item.rawRow && item.rawRow[c] !== undefined) return item.rawRow[c];
+                    return "";
+                });
+                csv += rowCells.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(",") + "\n";
+            });
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${uploadedFileNameBase}_Complete_Details.csv`;
+            a.click();
+            window.URL.revokeObjectURL(url);
+        }
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+    </script>
+</body>
+</html>
